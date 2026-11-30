@@ -1,0 +1,148 @@
+name: Minecraft Metrics
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - "metrics/minecraft/**"
+      - ".github/workflows/metrics-minecraft.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: metrics-minecraft-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: metrics/minecraft
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check version against published release
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="$(grep -E '^version=' gradle.properties | head -n1 | cut -d= -f2- | tr -d '[:space:]')"
+          if [ -z "$VERSION" ]; then
+            echo "::error::Missing version in metrics/minecraft/gradle.properties"
+            exit 1
+          fi
+          TAG="metrics-minecraft/v${VERSION}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+          if gh release view "$TAG" >/dev/null 2>&1 || git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            echo "Release ${TAG} already exists; running build and smoke test only."
+          else
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            echo "Version ${VERSION} is not published yet; will publish ${TAG} after build."
+          fi
+
+      - name: Set up JDK 21 (root Gradle build)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make Gradle wrappers executable
+        run: chmod +x gradlew fabric26/gradlew neoforge26/gradlew
+
+      - name: Build root modules
+        run: ./gradlew assemble --no-daemon
+
+      - name: Set up JDK 25 (26.x modules and smoke test)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Build Fabric 26.x
+        working-directory: metrics/minecraft/fabric26
+        run: ./gradlew assemble --no-daemon
+
+      - name: Build NeoForge 26.x
+        working-directory: metrics/minecraft/neoforge26
+        run: ./gradlew assemble --no-daemon
+
+      - name: Run smoke check
+        run: python3 tools/smoke.py
+
+      - name: Collect release jars
+        id: collect
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          rm -rf dist && mkdir -p dist
+
+          for mod in bukkit bungee fabric folia forge neoforge sponge vanilla velocity; do
+            jar="${mod}/build/libs/aserith-minecraft-metrics-${mod}-${VERSION}.jar"
+            if [ ! -f "$jar" ]; then
+              echo "::error::Expected jar missing: $jar"
+              exit 1
+            fi
+            cp "$jar" dist/
+          done
+
+          for mod26 in fabric26:fabric-26 neoforge26:neoforge-26; do
+            dir="${mod26%%:*}"
+            label="${mod26##*:}"
+            jar="${dir}/build/libs/aserith-minecraft-metrics-${label}-${VERSION}.jar"
+            if [ ! -f "$jar" ]; then
+              echo "::error::Expected jar missing: $jar"
+              exit 1
+            fi
+            cp "$jar" dist/
+          done
+
+          ls -lh dist/
+
+      - name: Publish GitHub release
+        if: steps.version.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.version.outputs.tag }}" dist/*.jar \
+            --title "Minecraft Metrics v${{ steps.version.outputs.version }}" \
+            --generate-notes
+
+      - name: Update docs catalog
+        if: steps.version.outputs.should_release == 'true'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "${{ steps.version.outputs.tag }}" --json url,publishedAt,assets > /tmp/gh-release.json
+          python3 .github/scripts/update-catalog.py \
+            --catalog docs/apps.json \
+            --repo "${{ github.repository }}" \
+            --app-id "metrics/minecraft" \
+            --category "metrics" \
+            --slug "minecraft" \
+            --name "Minecraft Metrics" \
+            --summary "Server-side and proxy metrics collector for Bukkit, Folia, Fabric, Forge, NeoForge, Sponge, Velocity, BungeeCord, and Vanilla." \
+            --tag-prefix "metrics-minecraft/v" \
+            --version "${{ steps.version.outputs.version }}" \
+            --tag "${{ steps.version.outputs.tag }}" \
+            --gh-release-json /tmp/gh-release.json \
+            --metadata metrics/minecraft/release-meta.json
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/apps.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(docs): publish metrics/minecraft v${{ steps.version.outputs.version }}"
+            git pull --rebase origin master
+            git push origin master
+          fi
