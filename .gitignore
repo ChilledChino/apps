@@ -1,0 +1,11 @@
+**/.gradle/
+**/build/
+**/runs/
+**/__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+
+metrics/minecraft/config/aserith-metrics.toml
+metrics/minecraft/config/aserith-metrics.id
+metrics/minecraft/dist/
