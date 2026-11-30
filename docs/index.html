@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#070a15">
+  <title>Aserith Apps</title>
+  <link rel="icon" type="image/svg+xml" href="icons/aserith-mark.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="v2-root">
+    <div id="nav-wrap" class="v2-nav">
+      <aside id="sidebar" class="ch-side" aria-label="Apps sidebar">
+        <div class="side-inner">
+          <div class="v2-scope-head">
+            <span class="ch-brand-dot" aria-hidden="true"></span>
+            <b>Aserith Apps</b>
+            <span class="spacer"></span>
+            <button id="menu-close" type="button" class="ch-icon-btn mobile-only" aria-label="Close menu">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+
+          <nav id="side-nav" class="side-scroll" aria-label="Directory"></nav>
+
+          <div class="v2-dock">
+            <div class="dock-card">
+              <img src="icons/aserith-mark.svg" alt="" width="24" height="24">
+              <div class="dock-meta">
+                <b id="dock-repo">chilledchino/apps</b>
+                <small id="updated-at">Catalog loading...</small>
+              </div>
+              <a id="repo-link" class="ch-btn sm" href="https://github.com/chilledchino/apps" target="_blank" rel="noopener noreferrer">Repo</a>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <div id="backdrop" class="ch-backdrop" hidden></div>
+
+    <main class="ch-main">
+      <header class="ch-top">
+        <button id="menu-open" type="button" class="ch-icon-btn mobile-only" aria-label="Open menu">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+
+        <nav id="breadcrumbs" class="v2-crumbs" aria-label="You are here"></nav>
+
+        <div class="top-actions">
+          <a id="releases-top-link" class="ch-btn sm" href="https://github.com/chilledchino/apps/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        </div>
+      </header>
+
+      <div id="content-scroll" class="v2-content">
+        <div id="stage" class="v2-content-inner" aria-live="polite"></div>
+      </div>
+    </main>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,169 @@
+{
+  "repository": "chilledchino/apps",
+  "updatedAt": null,
+  "sections": [
+    {
+      "id": "metrics",
+      "name": "Metrics",
+      "description": "Game server, mod loader, and host telemetry collectors.",
+      "icon": "icons/sections/metrics.svg",
+      "available": true
+    },
+    {
+      "id": "website",
+      "name": "Website",
+      "description": "Main Aserith landing page and public overview at aserith.com.",
+      "icon": "icons/sections/website.svg",
+      "available": true,
+      "href": "https://aserith.com"
+    },
+    {
+      "id": "dashboard",
+      "name": "Dashboard",
+      "description": "Manage servers, monitors, and personal settings at aserith.com/dashboard.",
+      "icon": "icons/sections/dashboard.svg",
+      "available": true,
+      "href": "https://aserith.com/dashboard"
+    },
+    {
+      "id": "docs",
+      "name": "Docs",
+      "description": "Guides, commands, and API documentation at aserith.com/docs.",
+      "icon": "icons/sections/docs.svg",
+      "available": true,
+      "href": "https://aserith.com/docs"
+    }
+  ],
+  "apps": [
+    {
+      "id": "metrics/minecraft",
+      "category": "metrics",
+      "game": "minecraft",
+      "gameName": "Minecraft",
+      "gameDescription": "Server, mod loader, and proxy metrics plugins.",
+      "gameIcon": "icons/games/minecraft.png",
+      "edition": "java",
+      "editionName": "Java Edition",
+      "editionDescription": "Bukkit, Folia, Sponge, Fabric, Forge, NeoForge, Velocity, BungeeCord, and Vanilla.",
+      "editionIcon": "icons/games/java.svg",
+      "slug": "minecraft",
+      "name": "Minecraft Metrics",
+      "summary": "Server-side and proxy metrics collector for Bukkit, Folia, Fabric, Forge, NeoForge, Sponge, Velocity, BungeeCord, and Vanilla.",
+      "tagPrefix": "metrics-minecraft/v",
+      "latest": null,
+      "platforms": [
+        {
+          "loaderKey": "bukkit",
+          "loader": "Bukkit / Spigot / Paper",
+          "icon": "icons/loaders/bukkit.svg",
+          "kind": "plugins",
+          "java": "Java 8+",
+          "mcLabel": "1.8.8 - 1.21+",
+          "mcFamilies": ["1.8 - 1.19", "1.20.x", "1.21.x"],
+          "target": "Spigot API 1.8.8 baseline"
+        },
+        {
+          "loaderKey": "folia",
+          "loader": "Folia",
+          "icon": "icons/loaders/folia.svg",
+          "kind": "plugins",
+          "java": "Java 17+",
+          "mcLabel": "1.20.1+",
+          "mcFamilies": ["1.20.x", "1.21.x"],
+          "target": "Paper API 1.20.1"
+        },
+        {
+          "loaderKey": "sponge",
+          "loader": "Sponge",
+          "icon": "icons/loaders/sponge.svg",
+          "kind": "plugins",
+          "java": "Java 21+",
+          "mcLabel": "API 12 - 18",
+          "mcFamilies": ["1.20.x", "1.21.x"],
+          "target": "SpongeAPI 12 - 18"
+        },
+        {
+          "loaderKey": "fabric",
+          "loader": "Fabric & Quilt",
+          "icon": "icons/loaders/fabric.svg",
+          "kind": "mods",
+          "java": "Java 17+",
+          "mcLabel": "1.20 - 1.21.11",
+          "mcFamilies": ["1.20.x", "1.21.x"],
+          "target": "Fabric Loader >=0.15.0"
+        },
+        {
+          "loaderKey": "fabric-26",
+          "loader": "Fabric 26.x",
+          "icon": "icons/loaders/fabric.svg",
+          "kind": "mods",
+          "java": "Java 25+",
+          "mcLabel": "26.1+",
+          "mcFamilies": ["26.x"],
+          "target": "Fabric Loader >=0.19.5"
+        },
+        {
+          "loaderKey": "forge",
+          "loader": "Forge",
+          "icon": "icons/loaders/forge.svg",
+          "kind": "mods",
+          "java": "Java 17+",
+          "mcLabel": "1.20.1",
+          "mcFamilies": ["1.20.x"],
+          "target": "Forge 47.2.0"
+        },
+        {
+          "loaderKey": "neoforge",
+          "loader": "NeoForge",
+          "icon": "icons/loaders/neoforge.svg",
+          "kind": "mods",
+          "java": "Java 21+",
+          "mcLabel": "1.21.1",
+          "mcFamilies": ["1.21.x"],
+          "target": "NeoForge 21.1.172"
+        },
+        {
+          "loaderKey": "neoforge-26",
+          "loader": "NeoForge 26.x",
+          "icon": "icons/loaders/neoforge.svg",
+          "kind": "mods",
+          "java": "Java 25+",
+          "mcLabel": "26.1+",
+          "mcFamilies": ["26.x"],
+          "target": "NeoForge 26.3+"
+        },
+        {
+          "loaderKey": "velocity",
+          "loader": "Velocity",
+          "icon": "icons/loaders/velocity.svg",
+          "kind": "proxies",
+          "java": "Java 17+",
+          "mcLabel": "Proxy 3.3+",
+          "mcFamilies": ["Proxy"],
+          "target": "Velocity API 3.3"
+        },
+        {
+          "loaderKey": "bungee",
+          "loader": "BungeeCord",
+          "icon": "icons/loaders/bungee.svg",
+          "kind": "proxies",
+          "java": "Java 8+",
+          "mcLabel": "Proxy 1.20+",
+          "mcFamilies": ["Proxy"],
+          "target": "BungeeCord API 1.20"
+        },
+        {
+          "loaderKey": "vanilla",
+          "loader": "Vanilla Sidecar",
+          "icon": "icons/loaders/vanilla.svg",
+          "kind": "sidecar",
+          "java": "Java 8+",
+          "mcLabel": "Any Vanilla",
+          "mcFamilies": ["Standalone", "1.8 - 1.19", "1.20.x", "1.21.x", "26.x"],
+          "target": "Standalone status sidecar"
+        }
+      ],
+      "releases": []
+    }
+  ]
+}
