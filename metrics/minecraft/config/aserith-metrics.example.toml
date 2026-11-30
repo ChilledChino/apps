@@ -1,0 +1,8 @@
+enabled = false
+interval_seconds = 15
+heartbeat = true
+api_keys = []
+# Optional override. If omitted, set ASERITH_GATEWAY_URL in the server environment.
+# base_url = "http://127.0.0.1:8765"
+# Omit metric_allowlist to use the curated 18-metric default, or customize patterns:
+# metric_allowlist = ["minecraft.tick.observed_tps", "minecraft.players.*", "jvm.heap.*"]

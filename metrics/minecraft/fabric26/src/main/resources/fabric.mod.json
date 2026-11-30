@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "aserith_metrics",
+  "version": "${version}",
+  "name": "Aserith Metrics",
+  "environment": "server",
+  "entrypoints": { "main": ["com.aserith.metrics.fabric26.Fabric26Metrics"] },
+  "depends": { "fabricloader": ">=0.19.5", "minecraft": ">=26.1- <27", "fabric-api": "*" }
+}

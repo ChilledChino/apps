@@ -1,0 +1,31 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.gradle.userdev' version '7.1.39'
+}
+
+def rootProps = new Properties()
+file('../gradle.properties').withInputStream { rootProps.load(it) }
+
+group = 'com.aserith.metrics'
+version = (project.version != 'unspecified' ? project.version : null) ?: rootProps.getProperty('version')
+base { archivesName = 'aserith-minecraft-metrics-neoforge-26' }
+
+java { toolchain { languageVersion = JavaLanguageVersion.of(Math.max(25, JavaVersion.current().majorVersion as int)) } }
+
+dependencies {
+    implementation 'net.neoforged:neoforge:26.3.0.118'
+}
+
+sourceSets.main.java.srcDir '../core/src/main/java'
+
+tasks.withType(ProcessResources).configureEach {
+    inputs.property('version', project.version)
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand(version: project.version)
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 25
+    options.encoding = 'UTF-8'
+}

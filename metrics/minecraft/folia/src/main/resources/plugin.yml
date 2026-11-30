@@ -1,0 +1,4 @@
+name: AserithMetrics
+main: com.aserith.metrics.folia.FoliaMetrics
+version: '${version}'
+folia-supported: true

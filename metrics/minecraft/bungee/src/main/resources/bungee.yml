@@ -1,0 +1,4 @@
+name: AserithMetrics
+main: com.aserith.metrics.bungee.BungeeMetrics
+version: ${version}
+author: Aserith

@@ -1,0 +1,4 @@
+name: AserithMetrics
+main: com.aserith.metrics.bukkit.BukkitMetrics
+version: '${version}'
+description: Publishes Minecraft server metrics

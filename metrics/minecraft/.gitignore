@@ -1,0 +1,5 @@
+.gradle/
+**/build/
+**/__pycache__/
+/config/aserith-metrics.toml
+/config/aserith-metrics.id

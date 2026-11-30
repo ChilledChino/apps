@@ -1,0 +1,21 @@
+license="MIT"
+
+[[mods]]
+modId="aserithmetrics"
+version="${version}"
+displayName="Aserith Metrics"
+description='''Collects allowlisted Minecraft server metrics.'''
+
+[[dependencies.aserithmetrics]]
+modId="neoforge"
+type="required"
+versionRange="[26.1,27)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.aserithmetrics]]
+modId="minecraft"
+type="required"
+versionRange="[26.1,27)"
+ordering="NONE"
+side="BOTH"

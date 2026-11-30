@@ -1,0 +1,23 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="MIT"
+
+[[mods]]
+modId="aserithmetrics"
+version="${version}"
+displayName="Aserith Metrics"
+description='''Publishes aggregate Minecraft server metrics.'''
+
+[[dependencies.aserithmetrics]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.21.2)"
+ordering="NONE"
+side="SERVER"
+
+[[dependencies.aserithmetrics]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.172,21.2)"
+ordering="NONE"
+side="SERVER"

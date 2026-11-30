@@ -1,0 +1,22 @@
+repositories { maven { url = 'https://repo.papermc.io/repository/maven-public/' } }
+dependencies {
+    implementation project(':core')
+    compileOnly 'com.velocitypowered:velocity-api:3.3.0-SNAPSHOT'
+    annotationProcessor 'com.velocitypowered:velocity-api:3.3.0-SNAPSHOT'
+}
+tasks.withType(JavaCompile).configureEach { options.release = 17 }
+jar { from project(':core').sourceSets.main.output }
+
+def generateVersionClass = tasks.register('generateVersionClass') {
+    def v = project.version.toString()
+    def outDir = layout.buildDirectory.dir('generated/sources/version')
+    inputs.property('version', v)
+    outputs.dir(outDir)
+    doLast {
+        def file = outDir.get().file('metrics/velocity/BuildInfo.java').asFile
+        file.parentFile.mkdirs()
+        file.text = "package com.aserith.metrics.velocity;\npublic final class BuildInfo {\n    public static final String VERSION = \"${v.replace('"', '\\"')}\";\n}\n"
+    }
+}
+
+sourceSets.main.java.srcDir(generateVersionClass)

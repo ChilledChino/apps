@@ -1,0 +1,14 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.gradle.userdev' version '7.1.38'
+}
+
+java { toolchain { languageVersion = JavaLanguageVersion.of(Math.max(21, JavaVersion.current().majorVersion as int)) } }
+
+dependencies {
+    implementation 'net.neoforged:neoforge:21.1.172'
+    implementation project(':core')
+}
+
+tasks.withType(JavaCompile).configureEach { options.release = 21 }
+jar { from project(':core').sourceSets.main.output }

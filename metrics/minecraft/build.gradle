@@ -1,0 +1,26 @@
+subprojects {
+    apply plugin: 'java'
+    group = 'com.aserith.metrics'
+    version = rootProject.version
+    base {
+        archivesName = "aserith-minecraft-metrics-${project.name}"
+    }
+    repositories { mavenCentral() }
+    tasks.withType(JavaCompile).configureEach {
+        options.release = 8
+        options.encoding = 'UTF-8'
+    }
+    tasks.withType(ProcessResources).configureEach {
+        inputs.property('version', project.version)
+        filesMatching([
+            'plugin.yml',
+            'bungee.yml',
+            'fabric.mod.json',
+            'META-INF/mods.toml',
+            'META-INF/neoforge.mods.toml',
+            'META-INF/sponge_plugins.json',
+        ]) {
+            expand(version: project.version)
+        }
+    }
+}
