@@ -6,7 +6,7 @@ import threading
 import uuid
 from pathlib import Path
 
-from receiver import Handler, TEST_TOKEN, ThreadingHTTPServer
+from receiver import Handler, SECOND_TEST_TOKEN, TEST_TOKEN, ThreadingHTTPServer
 
 BAD_TOKEN = "mtr_" + "f" * 48
 
@@ -45,7 +45,32 @@ with tempfile.TemporaryDirectory(dir=build) as scratch:
         "}\n",
         encoding="utf-8",
     )
-    subprocess.run(["javac", "--release", "8", "-d", str(classes), *sources, str(check_src)], check=True)
+    managed_src = fixture / "ManagedCheck.java"
+    managed_src.write_text(
+        "import com.aserith.metrics.*;\n"
+        "import java.io.*;\n"
+        "import java.nio.file.*;\n"
+        "public final class ManagedCheck {\n"
+        "    public static void main(String[] args) throws Exception {\n"
+        "        Path root = Paths.get(args[0]);\n"
+        "        Collector collector = Collector.open(root, \"smoke\",\n"
+        "                sample -> sample.add(\"smoke.value\", () -> 1), message -> {});\n"
+        "        if (!collector.status().contains(\"disabled\")) throw new AssertionError(collector.status());\n"
+        "        System.out.println(\"READY\"); System.out.flush();\n"
+        "        BufferedReader input = new BufferedReader(new InputStreamReader(System.in));\n"
+        "        String command;\n"
+        "        while ((command = input.readLine()) != null) {\n"
+        "            if (command.equals(\"reload\")) System.out.println(\"RELOAD\\t\" + collector.reload());\n"
+        "            else if (command.equals(\"status\")) System.out.println(\"STATUS\\t\" + collector.status().replace('\\n', '|'));\n"
+        "            else if (command.equals(\"exit\")) { collector.close(); return; }\n"
+        "            System.out.flush();\n"
+        "        }\n"
+        "        collector.close();\n"
+        "    }\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    subprocess.run(["javac", "--release", "8", "-d", str(classes), *sources, str(check_src), str(managed_src)], check=True)
     subprocess.run(["java", "-ea", "-cp", str(classes), "SelfCheck"], check=True, timeout=5)
     config = fixture / "config"
     config.mkdir()
@@ -72,21 +97,27 @@ with tempfile.TemporaryDirectory(dir=build) as scratch:
             subprocess.run(args, check=True, timeout=5)
             assert received.empty()
 
-            # Curated default allowlist (omitted metric_allowlist) + heartbeat + 404 key fallback.
+            # Each configured key is a destination; an invalid destination does not stop later uploads.
             toml.write_text(
                 f'enabled = true\ninterval_seconds = 10\nheartbeat = true\n'
-                f'api_keys = ["{BAD_TOKEN}", "{TEST_TOKEN}"]\n'
+                f'api_keys = ["{BAD_TOKEN}", "{TEST_TOKEN}", "{SECOND_TEST_TOKEN}"]\n'
                 f'base_url = "http://127.0.0.1:{server.server_port}"\n',
                 encoding="utf-8",
             )
             with subprocess.Popen(args) as client:
                 try:
-                    payload, idem_key = received.get(timeout=8)
+                    deliveries = [received.get(timeout=8) for _ in range(2)]
+                    assert {item[0] for item in deliveries} == {TEST_TOKEN, SECOND_TEST_TOKEN}
+                    payloads = [item[1] for item in deliveries]
+                    assert payloads[0] == payloads[1]
+                    idem_keys = [item[2] for item in deliveries]
+                    assert all(idem_key for idem_key in idem_keys)
+                    for idem_key in idem_keys: uuid.UUID(idem_key)
+                    payload = payloads[0]
                     assert set(payload) == {"metrics", "heartbeat"}
                     assert payload["heartbeat"] is True
                     assert "volume.usable_bytes" in payload["metrics"]
                     assert "system.cpu.available_processors" not in payload["metrics"]
-                    uuid.UUID(idem_key)
                 finally:
                     client.terminate()
 
@@ -100,11 +131,64 @@ with tempfile.TemporaryDirectory(dir=build) as scratch:
             )
             with subprocess.Popen(args) as client:
                 try:
-                    payload, _ = received.get(timeout=8)
+                    _, payload, _ = received.get(timeout=8)
                     assert payload == {"heartbeat": True}
                 finally:
                     client.terminate()
+
+            managed_root = fixture / "managed"
+            (managed_root / "config").mkdir(parents=True)
+            managed_config = managed_root / "config" / "aserith-metrics.toml"
+            managed_config.write_text("enabled = false\n", encoding="utf-8")
+            managed_args = ["java", "-cp", str(classes), "ManagedCheck", str(managed_root)]
+            with subprocess.Popen(managed_args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE, text=True) as client:
+                try:
+                    assert client.stdout.readline().strip() == "READY"
+                    managed_config.write_text(
+                        f'enabled = true\ninterval_seconds = 10\nheartbeat = true\n'
+                        f'api_keys = ["{BAD_TOKEN}", "{TEST_TOKEN}", "{SECOND_TEST_TOKEN}"]\n'
+                        f'base_url = "http://127.0.0.1:{server.server_port}"\n',
+                        encoding="utf-8",
+                    )
+                    client.stdin.write("reload\n")
+                    client.stdin.flush()
+                    assert "Reloaded: enabled" in client.stdout.readline()
+                    deliveries = [received.get(timeout=8) for _ in range(2)]
+                    assert {item[0] for item in deliveries} == {TEST_TOKEN, SECOND_TEST_TOKEN}
+
+                    status = ""
+                    for _ in range(20):
+                        client.stdin.write("status\n")
+                        client.stdin.flush()
+                        status = client.stdout.readline().strip()
+                        if "Destination 1: HTTP 404" in status and status.count("HTTP 204") == 2:
+                            break
+                        threading.Event().wait(0.05)
+                    assert "Destination 1: HTTP 404" in status
+                    assert status.count("HTTP 204") == 2
+                    assert all(token not in status for token in (BAD_TOKEN, TEST_TOKEN, SECOND_TEST_TOKEN))
+
+                    managed_config.write_text(
+                        f'enabled = true\ninterval_seconds = 10\nheartbeat = true\n'
+                        f'api_keys = ["mtr_invalid"]\n'
+                        f'base_url = "http://127.0.0.1:{server.server_port}"\n',
+                        encoding="utf-8",
+                    )
+                    client.stdin.write("reload\n")
+                    client.stdin.flush()
+                    assert "Reload failed; the active configuration is unchanged" in client.stdout.readline()
+                    client.stdin.write("status\n")
+                    client.stdin.flush()
+                    status = client.stdout.readline().strip()
+                    assert "destinations 3" in status
+                    assert "Last reload error" in status
+                    assert all(token not in status for token in (BAD_TOKEN, TEST_TOKEN, SECOND_TEST_TOKEN))
+                finally:
+                    client.stdin.write("exit\n")
+                    client.stdin.flush()
+                    client.wait(timeout=5)
         finally:
             server.shutdown()
             thread.join()
-print("PASS: core self-check, disabled, empty allowlist, default plugin upload, 404 fallback, and heartbeat-only")
+print("PASS: core self-check, disabled, empty allowlist, multi-key fan-out, reload, invalid-config retention, and heartbeat-only")

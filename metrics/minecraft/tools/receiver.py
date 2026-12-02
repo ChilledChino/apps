@@ -4,6 +4,7 @@ import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 TEST_TOKEN = "mtr_" + "0" * 48
+SECOND_TEST_TOKEN = "mtr_" + "1" * 48
 TOKEN_RE = re.compile(r"^Bearer mtr_[a-f0-9]{48}$")
 FIELD_RE = re.compile(r"^[a-z][a-z0-9_.-]{0,63}$")
 MAX_BODY = 32 * 1024
@@ -15,7 +16,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         auth = self.headers.get("Authorization", "")
-        if not TOKEN_RE.match(auth) or auth != f"Bearer {TEST_TOKEN}":
+        if not TOKEN_RE.match(auth) or auth not in {f"Bearer {TEST_TOKEN}", f"Bearer {SECOND_TEST_TOKEN}"}:
             self.send_error(404)
             return
         try:
@@ -49,7 +50,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             self.send_error(400)
             return
-        self.server.received((payload, self.headers.get("Idempotency-Key")))
+        self.server.received((auth[7:], payload, self.headers.get("Idempotency-Key")))
         self.send_response(204)
         self.end_headers()
 

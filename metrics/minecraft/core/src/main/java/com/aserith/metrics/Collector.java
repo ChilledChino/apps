@@ -35,9 +35,9 @@ public final class Collector implements AutoCloseable {
 
     public interface Source { void collect(Sample sample) throws Exception; }
 
-    private final Config config;
-    private final String platform;
     private final Path root;
+    private final String platform;
+    private final Source source;
     private final Consumer<String> log;
     private final Map<String, long[]> networkState = new HashMap<>();
     private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(task -> {
@@ -45,7 +45,10 @@ public final class Collector implements AutoCloseable {
         thread.setDaemon(true);
         return thread;
     });
-    private int preferredKey;
+    private volatile Config config;
+    private volatile DeliveryState[] deliveries;
+    private volatile String configurationError;
+    private ScheduledFuture<?> uploadTask;
     private int failures;
     private long retryAt;
     private volatile boolean closed;
@@ -55,24 +58,103 @@ public final class Collector implements AutoCloseable {
                                   Consumer<String> log) throws IOException {
         Config config = Config.read(root);
         if (!config.enabled || (config.allow.isEmpty() && !config.heartbeat)) return null;
-        Collector collector = new Collector(root, platform, config, log);
-        collector.worker.scheduleWithFixedDelay(() -> collector.push(source), 1, config.interval, TimeUnit.SECONDS);
+        Collector collector = new Collector(root, platform, config, source, log);
+        collector.schedule(config, collector.deliveries);
         return collector;
     }
 
-    private Collector(Path root, String platform, Config config, Consumer<String> log) {
+    /** Opens a command-capable collector even when the current config is disabled or invalid. */
+    public static Collector open(Path root, String platform, Source source,
+                                 Consumer<String> log) throws IOException {
+        Collector collector = new Collector(root, platform, new Config(), source, log);
+        if (!collector.loadConfiguration())
+            log.accept("Minecraft metrics configuration could not be loaded (" + collector.configurationError + ")");
+        return collector;
+    }
+
+    private Collector(Path root, String platform, Config config, Source source, Consumer<String> log) {
         this.root = root;
         this.platform = platform;
         this.config = config;
+        this.source = source;
         this.log = log;
+        this.deliveries = newDeliveries(config.keys.size());
     }
 
     public boolean accepts(String metric) { return config.accepts(metric); }
     public boolean acceptsPrefix(String prefix) { return config.acceptsPrefix(prefix); }
     public int intervalSeconds() { return config.interval; }
+    public boolean isEnabled() { return config.enabled; }
 
-    private void push(Source source) {
-        if (closed || System.nanoTime() - retryAt < 0 && failures > 0) return;
+    public String reload() {
+        if (!loadConfiguration())
+            return "Reload failed; the active configuration is unchanged (" + configurationError + ")";
+        Config current = config;
+        return "Reloaded: " + (current.enabled ? "enabled" : "disabled") + ", interval "
+                + current.interval + "s, " + current.keys.size() + " destination(s).";
+    }
+
+    public String status() {
+        Config current = config;
+        DeliveryState[] currentDeliveries = deliveries;
+        StringBuilder result = new StringBuilder("Aserith metrics: ")
+                .append(current.enabled ? "enabled" : "disabled")
+                .append("; interval ").append(current.interval).append("s; destinations ")
+                .append(current.keys.size());
+        String error = configurationError;
+        if (error != null) result.append("\nLast reload error: ").append(error);
+        for (int i = 0; i < current.keys.size(); i++) {
+            DeliveryState delivery = i < currentDeliveries.length ? currentDeliveries[i] : null;
+            result.append("\nDestination ").append(i + 1).append(": ")
+                    .append(delivery == null ? "Not attempted" : delivery.lastResult)
+                    .append("; last attempt ")
+                    .append(delivery == null || delivery.lastAttemptAt == 0
+                            ? "never" : Instant.ofEpochMilli(delivery.lastAttemptAt).toString())
+                    .append("; last success ")
+                    .append(delivery == null || delivery.lastSuccessAt == 0
+                            ? "never" : Instant.ofEpochMilli(delivery.lastSuccessAt).toString());
+        }
+        return result.toString();
+    }
+
+    private synchronized boolean loadConfiguration() {
+        if (closed) {
+            configurationError = "collector is stopped";
+            return false;
+        }
+        final Config next;
+        try {
+            next = Config.read(root);
+        } catch (IOException invalid) {
+            configurationError = invalid.getMessage();
+            return false;
+        }
+        DeliveryState[] nextDeliveries = newDeliveries(next.keys.size());
+        deliveries = nextDeliveries;
+        config = next;
+        configurationError = null;
+        failures = 0;
+        retryAt = 0;
+        schedule(next, nextDeliveries);
+        return true;
+    }
+
+    private synchronized void schedule(Config config, DeliveryState[] states) {
+        if (uploadTask != null) uploadTask.cancel(false);
+        uploadTask = null;
+        if (!closed && config.enabled && (!config.allow.isEmpty() || config.heartbeat))
+            uploadTask = worker.scheduleWithFixedDelay(() -> push(config, states), 1,
+                    config.interval, TimeUnit.SECONDS);
+    }
+
+    private static DeliveryState[] newDeliveries(int count) {
+        DeliveryState[] states = new DeliveryState[count];
+        for (int i = 0; i < count; i++) states[i] = new DeliveryState();
+        return states;
+    }
+
+    private void push(Config config, DeliveryState[] states) {
+        if (closed || this.config != config || System.nanoTime() - retryAt < 0 && failures > 0) return;
         try {
             Sample sample = new Sample(config);
             if (!config.allow.isEmpty()) {
@@ -85,42 +167,49 @@ public final class Collector implements AutoCloseable {
                 backoff("Payload exceeds " + MAX_BODY_BYTES + " bytes", 0);
                 return;
             }
-            String requestId = UUID.randomUUID().toString();
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
             for (int i = 0; i < config.keys.size(); i++) {
-                int index = (preferredKey + i) % config.keys.size();
-                int timeout = (int) TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
-                if (timeout <= 0 || closed) throw new IOException();
-                HttpURLConnection connection = (HttpURLConnection) config.endpoint.toURL().openConnection();
-                active = connection;
-                try {
-                    if (closed) return;
-                    connection.setConnectTimeout(timeout);
-                    connection.setReadTimeout(timeout);
-                    connection.setInstanceFollowRedirects(false);
-                    connection.setRequestMethod("POST");
-                    connection.setDoOutput(true);
-                    connection.setFixedLengthStreamingMode(payload.length);
-                    connection.setRequestProperty("Content-Type", "application/json");
-                    connection.setRequestProperty("Authorization", "Bearer " + config.keys.get(index));
-                    connection.setRequestProperty("Idempotency-Key", requestId);
-                    try (OutputStream output = connection.getOutputStream()) { output.write(payload); }
-                    int code = connection.getResponseCode();
-                    if (code >= 200 && code < 300) {
-                        preferredKey = index;
-                        failures = 0;
-                        return;
-                    }
-                    if ((code == 401 || code == 404) && i + 1 < config.keys.size()) continue;
-                    backoff("HTTP " + code, retryDelay(connection.getHeaderField("Retry-After")));
-                    return;
-                } finally {
-                    connection.disconnect();
-                    active = null;
-                }
+                if (closed || this.config != config) return;
+                deliver(config, states[i], i, payload);
             }
         } catch (Exception failure) {
             if (!closed) backoff(failure.getClass().getSimpleName(), 0);
+        }
+    }
+
+    private void deliver(Config config, DeliveryState state, int index, byte[] payload) {
+        if (System.nanoTime() - state.retryAt < 0 && state.failures > 0) return;
+        HttpURLConnection connection = null;
+        state.lastAttemptAt = System.currentTimeMillis();
+        try {
+            connection = (HttpURLConnection) config.endpoint.toURL().openConnection();
+            active = connection;
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(5000);
+            connection.setInstanceFollowRedirects(false);
+            connection.setRequestMethod("POST");
+            connection.setDoOutput(true);
+            connection.setFixedLengthStreamingMode(payload.length);
+            connection.setRequestProperty("Content-Type", "application/json");
+            connection.setRequestProperty("Authorization", "Bearer " + config.keys.get(index));
+            connection.setRequestProperty("Idempotency-Key", UUID.randomUUID().toString());
+            try (OutputStream output = connection.getOutputStream()) { output.write(payload); }
+            int code = connection.getResponseCode();
+            state.lastResult = "HTTP " + code;
+            if (code >= 200 && code < 300) {
+                state.lastSuccessAt = System.currentTimeMillis();
+                state.failures = 0;
+                state.retryAt = 0;
+            } else {
+                backoff(state, index, "HTTP " + code, retryDelay(connection.getHeaderField("Retry-After")));
+            }
+        } catch (Exception failure) {
+            if (!closed) {
+                state.lastResult = "Request failed (" + failure.getClass().getSimpleName() + ")";
+                backoff(state, index, failure.getClass().getSimpleName(), 0);
+            }
+        } finally {
+            if (connection != null) connection.disconnect();
+            active = null;
         }
     }
 
@@ -138,6 +227,21 @@ public final class Collector implements AutoCloseable {
         long seconds = Math.min(86400, Math.max(requestedSeconds, Math.min(300, 5L << (failures - 1))));
         retryAt = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
         if (failures == 1) log.accept("Minecraft metrics upload failed (" + reason + ")");
+    }
+
+    private void backoff(DeliveryState state, int index, String reason, long requestedSeconds) {
+        state.failures = Math.min(7, state.failures + 1);
+        long seconds = Math.min(86400, Math.max(requestedSeconds, Math.min(300, 5L << (state.failures - 1))));
+        state.retryAt = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
+        if (state.failures == 1) log.accept("Minecraft metrics destination " + (index + 1) + " failed (" + reason + ")");
+    }
+
+    private static final class DeliveryState {
+        volatile long lastAttemptAt;
+        volatile long lastSuccessAt;
+        volatile String lastResult = "Not attempted";
+        int failures;
+        long retryAt;
     }
 
     private void runtime(Sample s) {
@@ -353,6 +457,7 @@ public final class Collector implements AutoCloseable {
 
     @Override public void close() {
         closed = true;
+        if (uploadTask != null) uploadTask.cancel(false);
         HttpURLConnection connection = active;
         if (connection != null) connection.disconnect();
         worker.shutdownNow();
