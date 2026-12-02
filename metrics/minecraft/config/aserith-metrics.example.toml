@@ -1,6 +1,7 @@
 enabled = false
 interval_seconds = 15
 heartbeat = true
+# Every key receives each snapshot. Keep real keys private.
 api_keys = []
 # Optional override. If omitted, set ASERITH_GATEWAY_URL in the server environment.
 # base_url = "http://127.0.0.1:8765"
