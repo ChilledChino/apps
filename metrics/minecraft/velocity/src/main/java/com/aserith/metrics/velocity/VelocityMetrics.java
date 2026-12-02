@@ -1,6 +1,8 @@
 package com.aserith.metrics.velocity;
 
 import com.google.inject.Inject;
+import com.velocitypowered.api.command.CommandMeta;
+import com.velocitypowered.api.command.SimpleCommand;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.connection.DisconnectEvent;
 import com.velocitypowered.api.event.connection.PostLoginEvent;
@@ -12,9 +14,14 @@ import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import java.io.IOException;
 import java.nio.file.Paths;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
 import com.aserith.metrics.Collector;
 import com.aserith.metrics.MetricNames;
+import net.kyori.adventure.text.Component;
 import org.slf4j.Logger;
 
 @Plugin(id = "aserithmetrics", name = "Aserith Metrics", version = BuildInfo.VERSION)
@@ -34,8 +41,8 @@ public final class VelocityMetrics {
     @Subscribe
     public void initialize(ProxyInitializeEvent event) {
         try {
-            collector = Collector.start(Paths.get(".").toAbsolutePath().normalize(),
-                    "velocity", server.getVersion().getVersion(), sample -> {
+            collector = Collector.open(Paths.get(".").toAbsolutePath().normalize(),
+                    "velocity", sample -> {
                         sample.add("minecraft.players.online", server::getPlayerCount);
                         sample.add("minecraft.players.capacity", () -> server.getConfiguration().getShowMaxPlayers());
                         sample.add("minecraft.plugins.loaded", () -> server.getPluginManager().getPlugins().size());
@@ -68,6 +75,34 @@ public final class VelocityMetrics {
                     }, message -> logger.warn(message));
         } catch (IOException invalid) {
             logger.warn("Aserith Metrics configuration error: {}", invalid.getMessage());
+        }
+        server.getCommandManager().register(server.getCommandManager().metaBuilder("aserith")
+                .plugin(this).build(), new AdminCommand());
+    }
+
+    private final class AdminCommand implements SimpleCommand {
+        @Override
+        public void execute(Invocation invocation) {
+            String[] args = invocation.arguments();
+            String response;
+            if (args.length != 1) response = "Usage: /aserith <reload|status>";
+            else if (collector == null) response = "Metrics collector is not ready.";
+            else if (args[0].equalsIgnoreCase("reload")) response = collector.reload();
+            else if (args[0].equalsIgnoreCase("status")) response = collector.status();
+            else response = "Usage: /aserith <reload|status>";
+            for (String line : response.split("\n")) invocation.source().sendMessage(Component.text(line));
+        }
+
+        @Override
+        public boolean hasPermission(Invocation invocation) {
+            return !(invocation.source() instanceof Player)
+                    || invocation.source().hasPermission("aserithmetrics.admin");
+        }
+
+        @Override
+        public List<String> suggest(Invocation invocation) {
+            return invocation.arguments().length <= 1
+                    ? Arrays.asList("reload", "status") : Collections.emptyList();
         }
     }
 

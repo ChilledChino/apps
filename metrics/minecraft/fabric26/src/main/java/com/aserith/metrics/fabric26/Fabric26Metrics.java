@@ -6,16 +6,22 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.LongAdder;
+import com.mojang.brigadier.context.CommandContext;
 import com.aserith.metrics.Collector;
 import com.aserith.metrics.MetricNames;
 import com.aserith.metrics.Reflect;
 import com.aserith.metrics.TickTracker;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.permissions.Permissions;
 
 public final class Fabric26Metrics implements ModInitializer {
     private final AtomicReference<Map<String, Number>> latest = new AtomicReference<>(Map.of());
@@ -25,9 +31,15 @@ public final class Fabric26Metrics implements ModInitializer {
     private final LongAdder chunkUnloads = new LongAdder();
     private final TickTracker tracker = new TickTracker();
     private Collector collector;
+    private Object server;
 
     @Override
     public void onInitialize() {
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                dispatcher.register(Commands.literal("aserith")
+                        .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_ADMIN))
+                        .then(Commands.literal("reload").executes(context -> command(context, true)))
+                        .then(Commands.literal("status").executes(context -> command(context, false)))));
         ServerLifecycleEvents.SERVER_STARTED.register(this::start);
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> stop());
         ServerTickEvents.END_SERVER_TICK.register(this::tick);
@@ -38,27 +50,39 @@ public final class Fabric26Metrics implements ModInitializer {
     }
 
     private void start(Object server) {
-        try {
-            String version = Reflect.text(server, "getServerVersion", "getVersion");
-            if (version == null) {
-                version = FabricLoader.getInstance().getModContainer("minecraft")
-                        .map(m -> m.getMetadata().getVersion().getFriendlyString())
-                        .orElse("unknown");
-            }
-            collector = Collector.start(FabricLoader.getInstance().getGameDir(), "fabric", version,
-                    sample -> latest.get().forEach((name, value) -> sample.add(name, () -> value)),
-                    message -> System.err.println("[Aserith Metrics] " + message));
-        } catch (IOException invalid) {
-            System.err.println("[Aserith Metrics] " + invalid.getMessage());
-            return;
-        }
-        if (collector == null) return;
+        this.server = server;
+        if (collector == null) openCollector();
+        if (collector == null || !collector.isEnabled()) return;
         tracker.reset(collector.intervalSeconds());
         snapshot(server);
     }
 
+    private void openCollector() {
+        try {
+            collector = Collector.open(FabricLoader.getInstance().getGameDir(), "fabric",
+                    sample -> latest.get().forEach((name, value) -> sample.add(name, () -> value)),
+                    message -> System.err.println("[Aserith Metrics] " + message));
+        } catch (IOException invalid) {
+            System.err.println("[Aserith Metrics] " + invalid.getMessage());
+        }
+    }
+
     private void tick(Object server) {
-        if (collector != null && tracker.tick(collector.intervalSeconds())) snapshot(server);
+        if (collector != null && collector.isEnabled() && tracker.tick(collector.intervalSeconds())) snapshot(server);
+    }
+
+    private int command(CommandContext<CommandSourceStack> context, boolean reload) {
+        Collector current = collector;
+        String response = current == null ? "Metrics collector is not ready."
+                : reload ? current.reload() : current.status();
+        if (current != null && reload && response.startsWith("Reloaded:") && current.isEnabled()) {
+            tracker.reset(current.intervalSeconds());
+            if (server != null) snapshot(server);
+        }
+        CommandSourceStack source = context.getSource();
+        for (String line : response.split("\n"))
+            source.sendSuccess(() -> Component.literal(line), false);
+        return 1;
     }
 
     private void snapshot(Object server) {
@@ -194,5 +218,6 @@ public final class Fabric26Metrics implements ModInitializer {
     private void stop() {
         if (collector != null) collector.close();
         collector = null;
+        server = null;
     }
 }

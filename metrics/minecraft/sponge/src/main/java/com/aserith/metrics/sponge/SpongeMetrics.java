@@ -9,7 +9,11 @@ import java.util.concurrent.atomic.AtomicReference;
 import com.google.inject.Inject;
 import com.aserith.metrics.Collector;
 import com.aserith.metrics.MetricNames;
+import net.kyori.adventure.text.Component;
 import org.spongepowered.api.block.entity.BlockEntity;
+import org.spongepowered.api.command.Command;
+import org.spongepowered.api.command.CommandResult;
+import org.spongepowered.api.event.lifecycle.RegisterCommandEvent;
 import org.spongepowered.api.entity.Entity;
 import org.spongepowered.api.registry.RegistryTypes;
 import org.apache.logging.log4j.Logger;
@@ -38,6 +42,22 @@ public final class SpongeMetrics {
     private final AtomicLong worldSaves = new AtomicLong();
     private Collector collector;
     private ScheduledTask snapshotTask;
+    private Server server;
+
+    @Listener
+    public void registerCommands(RegisterCommandEvent<Command.Parameterized> event) {
+        String permission = "aserithmetrics.admin";
+        Command.Parameterized reload = Command.builder().permission(permission).executor(context -> {
+            context.sendMessage(Component.text(reload()));
+            return CommandResult.success();
+        }).build();
+        Command.Parameterized status = Command.builder().permission(permission).executor(context -> {
+            for (String line : status().split("\n")) context.sendMessage(Component.text(line));
+            return CommandResult.success();
+        }).build();
+        event.register(plugin, Command.builder().permission(permission)
+                .addChild(reload, "reload").addChild(status, "status").build(), "aserith");
+    }
 
     @Inject
     public SpongeMetrics(PluginContainer plugin, Logger logger) {
@@ -48,19 +68,37 @@ public final class SpongeMetrics {
     @Listener
     public void onServerStarted(StartedEngineEvent<Server> event) {
         Server server = event.engine();
-        String version = server.game().platform().minecraftVersion().name();
+        this.server = server;
         try {
-            collector = Collector.start(Paths.get(".").toAbsolutePath().normalize(), "sponge", version,
+            collector = Collector.open(Paths.get(".").toAbsolutePath().normalize(), "sponge",
                     sample -> latest.get().forEach((name, value) -> sample.add(name, () -> value)),
                     logger::warn);
         } catch (IOException invalid) {
             logger.warn(invalid.getMessage());
             return;
         }
-        if (collector == null) return;
+        updateSnapshotTask();
+    }
+
+    private void updateSnapshotTask() {
+        if (snapshotTask != null) snapshotTask.cancel();
+        snapshotTask = null;
+        if (collector == null || server == null || !collector.isEnabled()) return;
         snapshot(server);
         snapshotTask = server.scheduler().submit(Task.builder().plugin(plugin)
-                .execute(() -> snapshot(server)).interval(collector.intervalSeconds(), java.util.concurrent.TimeUnit.SECONDS).build());
+                .execute(() -> { if (collector.isEnabled()) snapshot(server); })
+                .interval(collector.intervalSeconds(), java.util.concurrent.TimeUnit.SECONDS).build());
+    }
+
+    private String reload() {
+        if (collector == null) return "Metrics collector is not ready.";
+        String result = collector.reload();
+        updateSnapshotTask();
+        return result;
+    }
+
+    private String status() {
+        return collector == null ? "Metrics collector is not ready." : collector.status();
     }
 
     private void snapshot(Server server) {
@@ -174,5 +212,6 @@ public final class SpongeMetrics {
         if (snapshotTask != null) snapshotTask.cancel();
         if (collector != null) collector.close();
         collector = null;
+        server = null;
     }
 }

@@ -13,6 +13,9 @@ import java.util.concurrent.TimeUnit;
 import org.bukkit.Chunk;
 import org.bukkit.World;
 import org.bukkit.block.BlockState;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandExecutor;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -25,7 +28,7 @@ import org.bukkit.event.world.WorldSaveEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
-public final class BukkitMetrics extends JavaPlugin implements Listener {
+public final class BukkitMetrics extends JavaPlugin implements Listener, CommandExecutor {
     private final TickTracker tracker = new TickTracker();
     private Collector collector;
     private BukkitTask tickTask;
@@ -33,9 +36,9 @@ public final class BukkitMetrics extends JavaPlugin implements Listener {
 
     @Override
     public void onEnable() {
+        getCommand("aserith").setExecutor(this);
         try {
-            collector = Collector.start(getServer().getWorldContainer().toPath(), getServer().getName(),
-                    getServer().getVersion(), sample -> {
+            collector = Collector.open(getServer().getWorldContainer().toPath(), getServer().getName(), sample -> {
                         Future<Void> future = getServer().getScheduler().callSyncMethod(this, () -> {
                             read(sample);
                             return null;
@@ -43,12 +46,26 @@ public final class BukkitMetrics extends JavaPlugin implements Listener {
                         try { future.get(2, TimeUnit.SECONDS); }
                         finally { future.cancel(false); }
                     }, getLogger()::warning);
-            if (collector == null) return;
             getServer().getPluginManager().registerEvents(this, this);
             tickTask = getServer().getScheduler().runTaskTimer(this, tracker::recordTick, 1L, 1L);
         } catch (IOException invalid) {
             getLogger().warning(invalid.getMessage());
         }
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (args.length != 1) {
+            sender.sendMessage("Usage: /aserith <reload|status>");
+            return true;
+        }
+        String response;
+        if (collector == null) response = "Metrics collector is not ready.";
+        else if (args[0].equalsIgnoreCase("reload")) response = collector.reload();
+        else if (args[0].equalsIgnoreCase("status")) response = collector.status();
+        else response = "Usage: /aserith <reload|status>";
+        for (String line : response.split("\n")) sender.sendMessage(line);
+        return true;
     }
 
     private void read(Collector.Sample s) {

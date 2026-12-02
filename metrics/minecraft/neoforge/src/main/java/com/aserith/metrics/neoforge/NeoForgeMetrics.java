@@ -5,9 +5,13 @@ import java.nio.file.Paths;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicReference;
+import com.mojang.brigadier.context.CommandContext;
 import com.aserith.metrics.Collector;
 import com.aserith.metrics.MetricNames;
 import com.aserith.metrics.TickTracker;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -15,6 +19,7 @@ import net.minecraft.world.entity.Entity;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -24,6 +29,7 @@ public final class NeoForgeMetrics {
     private final AtomicReference<Map<String, Number>> latest = new AtomicReference<>(Map.of());
     private final TickTracker tracker = new TickTracker();
     private Collector collector;
+    private MinecraftServer server;
 
     public NeoForgeMetrics() {
         NeoForge.EVENT_BUS.register(this);
@@ -32,23 +38,48 @@ public final class NeoForgeMetrics {
     @SubscribeEvent
     public void onServerStarted(ServerStartedEvent event) {
         MinecraftServer server = event.getServer();
-        try {
-            collector = Collector.start(Paths.get(".").toAbsolutePath().normalize(),
-                    "neoforge", server.getServerVersion(),
-                    sample -> latest.get().forEach((name, value) -> sample.add(name, () -> value)),
-                    message -> System.err.println("[Aserith Metrics] " + message));
-        } catch (IOException invalid) {
-            System.err.println("[Aserith Metrics] " + invalid.getMessage());
-            return;
-        }
-        if (collector == null) return;
+        this.server = server;
+        if (collector == null) openCollector();
+        if (collector == null || !collector.isEnabled()) return;
         tracker.reset(collector.intervalSeconds());
         snapshot(server);
     }
 
+    private void openCollector() {
+        try {
+            collector = Collector.open(Paths.get(".").toAbsolutePath().normalize(), "neoforge",
+                    sample -> latest.get().forEach((name, value) -> sample.add(name, () -> value)),
+                    message -> System.err.println("[Aserith Metrics] " + message));
+        } catch (IOException invalid) {
+            System.err.println("[Aserith Metrics] " + invalid.getMessage());
+        }
+    }
+
+    @SubscribeEvent
+    public void onRegisterCommands(RegisterCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("aserith")
+                .requires(source -> source.hasPermission(Commands.LEVEL_ADMINS))
+                .then(Commands.literal("reload").executes(context -> command(context, true)))
+                .then(Commands.literal("status").executes(context -> command(context, false))));
+    }
+
     @SubscribeEvent
     public void onServerTick(ServerTickEvent.Post event) {
-        if (collector != null && tracker.tick(collector.intervalSeconds())) snapshot(event.getServer());
+        if (collector != null && collector.isEnabled() && tracker.tick(collector.intervalSeconds())) snapshot(event.getServer());
+    }
+
+    private int command(CommandContext<CommandSourceStack> context, boolean reload) {
+        Collector current = collector;
+        String response = current == null ? "Metrics collector is not ready."
+                : reload ? current.reload() : current.status();
+        if (current != null && reload && response.startsWith("Reloaded:") && current.isEnabled()) {
+            tracker.reset(current.intervalSeconds());
+            if (server != null) snapshot(server);
+        }
+        CommandSourceStack source = context.getSource();
+        for (String line : response.split("\n"))
+            source.sendSuccess(() -> Component.literal(line), false);
+        return 1;
     }
 
     private void snapshot(MinecraftServer server) {
@@ -126,5 +157,6 @@ public final class NeoForgeMetrics {
     public void onServerStopping(ServerStoppingEvent event) {
         if (collector != null) collector.close();
         collector = null;
+        server = null;
     }
 }

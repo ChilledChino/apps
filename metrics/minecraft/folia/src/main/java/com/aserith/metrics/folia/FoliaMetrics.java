@@ -10,6 +10,9 @@ import com.aserith.metrics.Collector;
 import com.aserith.metrics.Reflect;
 import com.aserith.metrics.TickTracker;
 import org.bukkit.Bukkit;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandExecutor;
+import org.bukkit.command.CommandSender;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -18,7 +21,7 @@ import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.world.ChunkUnloadEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
-public final class FoliaMetrics extends JavaPlugin implements Listener {
+public final class FoliaMetrics extends JavaPlugin implements Listener, CommandExecutor {
     private final AtomicReference<Map<String, Number>> latest = new AtomicReference<>(Map.of());
     private final LongAdder joins = new LongAdder();
     private final LongAdder quits = new LongAdder();
@@ -30,21 +33,35 @@ public final class FoliaMetrics extends JavaPlugin implements Listener {
 
     @Override
     public void onEnable() {
+        getCommand("aserith").setExecutor(this);
         try {
-            collector = Collector.start(Bukkit.getWorldContainer().toPath(), "folia",
-                    Bukkit.getVersion(), sample -> latest.get().forEach(
+            collector = Collector.open(Bukkit.getWorldContainer().toPath(), "folia", sample -> latest.get().forEach(
                             (name, value) -> sample.add(name, () -> value)),
                     message -> getLogger().warning(message));
         } catch (IOException invalid) {
             getLogger().warning(invalid.getMessage());
             return;
         }
-        if (collector == null) return;
         Bukkit.getPluginManager().registerEvents(this, this);
         tracker.reset(collector.intervalSeconds());
-        snapshot();
+        if (collector.isEnabled()) snapshot();
         snapshotTask = Bukkit.getGlobalRegionScheduler().runAtFixedRate(this,
-                task -> { if (tracker.tick(collector.intervalSeconds())) snapshot(); }, 1L, 1L);
+                task -> { if (collector.isEnabled() && tracker.tick(collector.intervalSeconds())) snapshot(); }, 1L, 1L);
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (args.length != 1) {
+            sender.sendMessage("Usage: /aserith <reload|status>");
+            return true;
+        }
+        String response;
+        if (collector == null) response = "Metrics collector is not ready.";
+        else if (args[0].equalsIgnoreCase("reload")) response = collector.reload();
+        else if (args[0].equalsIgnoreCase("status")) response = collector.status();
+        else response = "Usage: /aserith <reload|status>";
+        for (String line : response.split("\n")) sender.sendMessage(line);
+        return true;
     }
 
     private void snapshot() {

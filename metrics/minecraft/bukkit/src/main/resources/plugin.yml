@@ -2,3 +2,13 @@ name: AserithMetrics
 main: com.aserith.metrics.bukkit.BukkitMetrics
 version: '${version}'
 description: Publishes Minecraft server metrics
+commands:
+  aserith:
+    description: Reload or inspect Aserith Metrics
+    usage: /aserith <reload|status>
+    permission: aserithmetrics.admin
+    permission-message: You do not have permission to use this command.
+permissions:
+  aserithmetrics.admin:
+    description: Allows managing Aserith Metrics
+    default: op
