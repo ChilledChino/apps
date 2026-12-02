@@ -129,7 +129,7 @@ public final class Collector implements AutoCloseable {
             configurationError = invalid.getMessage();
             return false;
         }
-        DeliveryState[] nextDeliveries = newDeliveries(next.keys.size());
+        DeliveryState[] nextDeliveries = newDeliveries(next);
         deliveries = nextDeliveries;
         config = next;
         configurationError = null;
@@ -150,6 +150,20 @@ public final class Collector implements AutoCloseable {
     private static DeliveryState[] newDeliveries(int count) {
         DeliveryState[] states = new DeliveryState[count];
         for (int i = 0; i < count; i++) states[i] = new DeliveryState();
+        return states;
+    }
+
+    private DeliveryState[] newDeliveries(Config next) {
+        DeliveryState[] states = newDeliveries(next.keys.size());
+        Config current = config;
+        DeliveryState[] currentDeliveries = deliveries;
+        for (int i = 0; i < next.keys.size() && i < current.keys.size() && i < currentDeliveries.length; i++) {
+            if (next.keys.get(i).equals(current.keys.get(i))) {
+                states[i] = currentDeliveries[i];
+                states[i].failures = 0;
+                states[i].retryAt = 0;
+            }
+        }
         return states;
     }
 

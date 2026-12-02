@@ -184,6 +184,21 @@ with tempfile.TemporaryDirectory(dir=build) as scratch:
                     assert "destinations 3" in status
                     assert "Last reload error" in status
                     assert all(token not in status for token in (BAD_TOKEN, TEST_TOKEN, SECOND_TEST_TOKEN))
+
+                    managed_config.write_text(
+                        f'enabled = true\ninterval_seconds = 10\nheartbeat = true\n'
+                        f'api_keys = ["{TEST_TOKEN}", "{TEST_TOKEN}"]\n'
+                        f'base_url = "http://127.0.0.1:{server.server_port}"\n',
+                        encoding="utf-8",
+                    )
+                    client.stdin.write("reload\n")
+                    client.stdin.flush()
+                    assert "Reload failed; the active configuration is unchanged" in client.stdout.readline()
+                    client.stdin.write("status\n")
+                    client.stdin.flush()
+                    status = client.stdout.readline().strip()
+                    assert "destinations 3" in status
+                    assert all(token not in status for token in (BAD_TOKEN, TEST_TOKEN, SECOND_TEST_TOKEN))
                 finally:
                     client.stdin.write("exit\n")
                     client.stdin.flush()
@@ -191,4 +206,4 @@ with tempfile.TemporaryDirectory(dir=build) as scratch:
         finally:
             server.shutdown()
             thread.join()
-print("PASS: core self-check, disabled, empty allowlist, multi-key fan-out, reload, invalid-config retention, and heartbeat-only")
+print("PASS: core self-check, disabled, empty allowlist, fan-out, reload, invalid-config retention, duplicate-key rejection, and heartbeat-only")

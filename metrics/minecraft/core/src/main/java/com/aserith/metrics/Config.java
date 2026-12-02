@@ -90,8 +90,9 @@ final class Config {
                         break;
                     case "api_keys":
                         config.keys = array(value);
+                        Set<String> keys = new HashSet<>();
                         for (String key : config.keys)
-                            if (!TOKEN.matcher(key).matches()) throw new IllegalArgumentException();
+                            if (!TOKEN.matcher(key).matches() || !keys.add(key)) throw new IllegalArgumentException();
                         break;
                     case "metric_allowlist":
                         config.allow = array(value);
