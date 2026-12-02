@@ -181,8 +181,9 @@ public final class Collector implements AutoCloseable {
                 backoff("Payload exceeds " + MAX_BODY_BYTES + " bytes", 0);
                 return;
             }
+            if (closed || this.config != config) return;
             for (int i = 0; i < config.keys.size(); i++) {
-                if (closed || this.config != config) return;
+                if (closed) return;
                 deliver(config, states[i], i, payload);
             }
         } catch (Exception failure) {
