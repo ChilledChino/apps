@@ -1,6 +1,7 @@
 package com.aserith.metrics.fabric;
 
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicReference;
@@ -38,7 +39,7 @@ public final class FabricMetrics implements ModInitializer {
     public void onInitialize() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 dispatcher.register(CommandManager.literal("aserith")
-                        .requires(source -> source.hasPermissionLevel(2))
+                        .requires(FabricMetrics::hasAdminPermission)
                         .then(CommandManager.literal("reload").executes(context -> command(context, true)))
                         .then(CommandManager.literal("status").executes(context -> command(context, false)))));
         ServerLifecycleEvents.SERVER_STARTED.register(this::start);
@@ -85,6 +86,53 @@ public final class FabricMetrics implements ModInitializer {
         for (String line : response.split("\n"))
             source.sendFeedback(() -> Text.literal(line), false);
         return 1;
+    }
+
+    private static boolean hasAdminPermission(ServerCommandSource source) {
+        if (source.getEntity() == null) return true;
+        var resolver = FabricLoader.getInstance().getMappingResolver();
+        try {
+            String legacyName;
+            if ("intermediary".equals(resolver.getCurrentRuntimeNamespace())) {
+                legacyName = "method_9259";
+            } else {
+                if (!resolver.getNamespaces().contains("named")) return false;
+                legacyName = resolver.mapMethodName("named", "net/minecraft/server/command/ServerCommandSource",
+                        "hasPermissionLevel", "(I)Z");
+            }
+            Method legacyCheck = ServerCommandSource.class.getMethod(legacyName, int.class);
+            return Boolean.TRUE.equals(legacyCheck.invoke(source, 2));
+        } catch (NoSuchMethodException | IllegalArgumentException removedIn12111) {
+            try {
+                boolean intermediary = "intermediary".equals(resolver.getCurrentRuntimeNamespace());
+                String predicateClass = "net.minecraft.command.permission.PermissionPredicate";
+                Class<?> predicateType = Class.forName(intermediary ? "net.minecraft.class_12096"
+                        : resolver.mapClassName("named", predicateClass));
+                String sourceOwner = intermediary ? "net/minecraft/class_12097"
+                        : "net/minecraft/command/permission/PermissionSource";
+                String permissionsName = intermediary ? "method_75037"
+                        : resolver.mapMethodName("named", sourceOwner, "getPermissions",
+                                "()Lnet/minecraft/command/permission/PermissionPredicate;");
+                Class<?> permissionSourceType = Class.forName(intermediary ? "net.minecraft.class_12097"
+                        : resolver.mapClassName("named", "net.minecraft.command.permission.PermissionSource"));
+                Object permissions = permissionSourceType.getMethod(permissionsName).invoke(source);
+                String checkName = intermediary ? "field_31839"
+                        : resolver.mapFieldName("named", "net/minecraft/server/command/CommandManager",
+                                "GAMEMASTERS_CHECK", "Lnet/minecraft/command/permission/PermissionCheck;");
+                Object check = CommandManager.class.getField(checkName).get(null);
+                Class<?> checkType = Class.forName(intermediary ? "net.minecraft.class_12090"
+                        : resolver.mapClassName("named", "net.minecraft.command.permission.PermissionCheck"));
+                String allowsName = intermediary ? "method_75022"
+                        : resolver.mapMethodName("named", "net/minecraft/command/permission/PermissionCheck",
+                                "allows", "(Lnet/minecraft/command/permission/PermissionPredicate;)Z");
+                Method allows = checkType.getMethod(allowsName, predicateType);
+                return Boolean.TRUE.equals(allows.invoke(check, permissions));
+            } catch (ReflectiveOperationException unavailable) {
+                return false;
+            }
+        } catch (ReflectiveOperationException unavailable) {
+            return false;
+        }
     }
 
     private void snapshot(MinecraftServer server) {

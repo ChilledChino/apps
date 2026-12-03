@@ -46,7 +46,7 @@ public final class SpongeMetrics {
 
     @Listener
     public void registerCommands(RegisterCommandEvent<Command.Parameterized> event) {
-        String permission = "aserithmetrics.admin";
+        String permission = "minecraft.command.op";
         Command.Parameterized reload = Command.builder().permission(permission).executor(context -> {
             context.sendMessage(Component.text(reload()));
             return CommandResult.success();
