@@ -2,13 +2,32 @@
 import argparse
 import json
 import re
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 TEST_TOKEN = "mtr_" + "0" * 48
 SECOND_TEST_TOKEN = "mtr_" + "1" * 48
 TOKEN_RE = re.compile(r"^Bearer mtr_[a-f0-9]{48}$")
 FIELD_RE = re.compile(r"^[a-z][a-z0-9_.-]{0,63}$")
-MAX_BODY = 32 * 1024
+MAX_BODY = 64 * 1024
+VALID_TOKENS = {TEST_TOKEN, SECOND_TEST_TOKEN}
+
+
+def validate_payload(payload):
+    if not isinstance(payload, dict) or not set(payload).issubset({"metrics", "heartbeat"}):
+        raise ValueError()
+    metrics = payload.get("metrics")
+    heartbeat = payload.get("heartbeat")
+    if heartbeat is not None and heartbeat is not True:
+        raise ValueError()
+    if metrics is not None:
+        if not isinstance(metrics, dict) or len(metrics) > 50:
+            raise ValueError()
+        for key, val in metrics.items():
+            if not FIELD_RE.match(key) or isinstance(val, bool) or not isinstance(val, (int, float, str)):
+                raise ValueError()
+    if not metrics and heartbeat is not True:
+        raise ValueError()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -25,6 +44,33 @@ class Handler(BaseHTTPRequestHandler):
         if len(body) != size:
             self.send_error(400)
             return
+        if self.path == "/api/v1/monitor/ingest/batch":
+            try:
+                req = json.loads(body)
+                tokens = req.get("tokens")
+                payload = req.get("payload")
+                idem = req.get("idempotencyKey")
+                if not isinstance(tokens, list) or not (1 <= len(tokens) <= 25):
+                    raise ValueError()
+                validate_payload(payload)
+            except ValueError:
+                self.send_error(400)
+                return
+            results = []
+            for idx, tok in enumerate(tokens):
+                if isinstance(tok, str) and tok in VALID_TOKENS:
+                    key_idem = str(uuid.uuid5(uuid.NAMESPACE_OID, f"{idem}-{idx}")) if idem else None
+                    self.server.received((tok, payload, key_idem))
+                    results.append({"index": idx, "status": 204, "ok": True})
+                else:
+                    results.append({"index": idx, "status": 404, "ok": False, "error": "Unknown key"})
+            out = json.dumps({"results": results}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            self.wfile.write(out)
+            return
         if self.path != "/api/v1/monitor/ingest":
             self.send_error(404)
             return
@@ -34,20 +80,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             payload = json.loads(body)
-            if not isinstance(payload, dict) or not set(payload).issubset({"metrics", "heartbeat"}):
-                raise ValueError()
-            metrics = payload.get("metrics")
-            heartbeat = payload.get("heartbeat")
-            if heartbeat is not None and heartbeat is not True:
-                raise ValueError()
-            if metrics is not None:
-                if not isinstance(metrics, dict) or len(metrics) > 50:
-                    raise ValueError()
-                for key, val in metrics.items():
-                    if not FIELD_RE.match(key) or isinstance(val, bool) or not isinstance(val, (int, float, str)):
-                        raise ValueError()
-            if not metrics and heartbeat is not True:
-                raise ValueError()
+            validate_payload(payload)
         except ValueError:
             self.send_error(400)
             return

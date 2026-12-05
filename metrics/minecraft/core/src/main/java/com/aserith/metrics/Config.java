@@ -42,6 +42,7 @@ final class Config {
     List<String> keys = Collections.emptyList();
     List<String> allow = DEFAULT_ALLOW;
     URI endpoint;
+    URI batchEndpoint;
 
     static Config read(Path root) throws IOException {
         Config config = new Config();
@@ -102,6 +103,7 @@ final class Config {
                         break;
                     case "base_url":
                         config.endpoint = endpoint(string(value));
+                        config.batchEndpoint = config.endpoint.resolve("/api/v1/monitor/ingest/batch");
                         break;
                     default: throw new IllegalArgumentException();
                 }
@@ -112,7 +114,10 @@ final class Config {
         if (config.enabled && config.endpoint == null) {
             String gateway = System.getenv(GATEWAY_URL_ENV);
             if (gateway != null && !gateway.trim().isEmpty()) {
-                try { config.endpoint = endpoint(gateway.trim()); }
+                try {
+                    config.endpoint = endpoint(gateway.trim());
+                    config.batchEndpoint = config.endpoint.resolve("/api/v1/monitor/ingest/batch");
+                }
                 catch (RuntimeException invalid) { throw new IOException("Invalid " + GATEWAY_URL_ENV); }
             }
         }

@@ -3,6 +3,7 @@ package com.aserith.metrics;
 import java.io.*;
 import java.lang.management.*;
 import java.net.HttpURLConnection;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.time.*;
@@ -11,6 +12,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.regex.*;
 
 public final class Collector implements AutoCloseable {
     public static final class Sample {
@@ -186,12 +188,116 @@ public final class Collector implements AutoCloseable {
                 return;
             }
             if (closed || this.config != config) return;
-            for (int i = 0; i < config.keys.size(); i++) {
-                if (closed) return;
-                deliver(config, states[i], i, payload);
+            if (config.keys.size() == 1) {
+                deliver(config, states[0], 0, payload);
+            } else if (config.keys.size() > 1) {
+                deliverBatch(config, states, payload);
             }
         } catch (Exception failure) {
             if (!closed) backoff(failure.getClass().getSimpleName(), 0);
+        }
+    }
+
+    private static String readUtf8(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[1024];
+        int n;
+        while ((n = in.read(buf)) >= 0) out.write(buf, 0, n);
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    private void deliverBatch(Config config, DeliveryState[] states, byte[] rawPayload) {
+        long nowNs = System.nanoTime();
+        List<Integer> activeIndices = new ArrayList<>();
+        for (int i = 0; i < config.keys.size(); i++) {
+            DeliveryState st = states[i];
+            if (nowNs - st.retryAt < 0 && st.failures > 0) continue;
+            activeIndices.add(i);
+        }
+        if (activeIndices.isEmpty()) return;
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("{\"tokens\":[");
+        for (int j = 0; j < activeIndices.size(); j++) {
+            if (j > 0) sb.append(',');
+            sb.append('"').append(config.keys.get(activeIndices.get(j))).append('"');
+        }
+        sb.append("],\"idempotencyKey\":\"").append(UUID.randomUUID()).append("\",\"payload\":");
+        sb.append(new String(rawPayload, StandardCharsets.UTF_8)).append('}');
+        byte[] batchBody = sb.toString().getBytes(StandardCharsets.UTF_8);
+
+        long attemptAt = System.currentTimeMillis();
+        for (int idx : activeIndices) states[idx].lastAttemptAt = attemptAt;
+
+        HttpURLConnection connection = null;
+        try {
+            URI target = config.batchEndpoint != null ? config.batchEndpoint : config.endpoint.resolve("/api/v1/monitor/ingest/batch");
+            connection = (HttpURLConnection) target.toURL().openConnection();
+            active = connection;
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(5000);
+            connection.setInstanceFollowRedirects(false);
+            connection.setRequestMethod("POST");
+            connection.setDoOutput(true);
+            connection.setFixedLengthStreamingMode(batchBody.length);
+            connection.setRequestProperty("Content-Type", "application/json");
+            try (OutputStream output = connection.getOutputStream()) { output.write(batchBody); }
+            int code = connection.getResponseCode();
+            if (code >= 200 && code < 300) {
+                String respText;
+                try (InputStream in = connection.getInputStream()) {
+                    respText = readUtf8(in);
+                }
+                applyBatchResults(states, activeIndices, respText, attemptAt);
+            } else {
+                long retrySec = retryDelay(connection.getHeaderField("Retry-After"));
+                for (int idx : activeIndices) {
+                    states[idx].lastResult = "HTTP " + code;
+                    backoff(states[idx], idx, "HTTP " + code, retrySec);
+                }
+            }
+        } catch (Exception failure) {
+            if (!closed) {
+                for (int idx : activeIndices) {
+                    states[idx].lastResult = "Request failed (" + failure.getClass().getSimpleName() + ")";
+                    backoff(states[idx], idx, failure.getClass().getSimpleName(), 0);
+                }
+            }
+        } finally {
+            if (connection != null) connection.disconnect();
+            active = null;
+        }
+    }
+
+    private void applyBatchResults(DeliveryState[] states, List<Integer> activeIndices, String respText, long nowMs) {
+        Matcher m = Pattern.compile("\\{[^}]*\"index\"\\s*:\\s*(\\d+)[^}]*\"status\"\\s*:\\s*(\\d+)[^}]*\\}").matcher(respText);
+        boolean[] handled = new boolean[activeIndices.size()];
+        while (m.find()) {
+            int pos = Integer.parseInt(m.group(1));
+            int status = Integer.parseInt(m.group(2));
+            if (pos < 0 || pos >= activeIndices.size()) continue;
+            handled[pos] = true;
+            int keyIdx = activeIndices.get(pos);
+            DeliveryState st = states[keyIdx];
+            st.lastResult = "HTTP " + status;
+            if (status >= 200 && status < 300) {
+                st.lastSuccessAt = nowMs;
+                st.failures = 0;
+                st.retryAt = 0;
+            } else {
+                long retrySec = 0;
+                Matcher rm = Pattern.compile("\"retryAfter\"\\s*:\\s*(\\d+)").matcher(m.group(0));
+                if (rm.find()) retrySec = Long.parseLong(rm.group(1));
+                backoff(st, keyIdx, "HTTP " + status, retrySec);
+            }
+        }
+        for (int j = 0; j < activeIndices.size(); j++) {
+            if (handled[j]) continue;
+            int keyIdx = activeIndices.get(j);
+            states[keyIdx].lastSuccessAt = nowMs;
+            states[keyIdx].failures = 0;
+            states[keyIdx].retryAt = 0;
+            states[keyIdx].lastResult = "HTTP 200";
         }
     }
 
