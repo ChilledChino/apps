@@ -157,11 +157,15 @@ public final class Collector implements AutoCloseable {
         DeliveryState[] states = newDeliveries(next.keys.size());
         Config current = config;
         DeliveryState[] currentDeliveries = deliveries;
-        for (int i = 0; i < next.keys.size() && i < current.keys.size() && i < currentDeliveries.length; i++) {
-            if (next.keys.get(i).equals(current.keys.get(i))) {
-                states[i] = currentDeliveries[i];
-                states[i].failures = 0;
-                states[i].retryAt = 0;
+        Map<String, DeliveryState> previousByKey = new HashMap<>();
+        for (int i = 0; i < current.keys.size() && i < currentDeliveries.length; i++)
+            previousByKey.put(current.keys.get(i), currentDeliveries[i]);
+        for (int i = 0; i < next.keys.size(); i++) {
+            DeliveryState previous = previousByKey.get(next.keys.get(i));
+            if (previous != null) {
+                previous.failures = 0;
+                previous.retryAt = 0;
+                states[i] = previous;
             }
         }
         return states;

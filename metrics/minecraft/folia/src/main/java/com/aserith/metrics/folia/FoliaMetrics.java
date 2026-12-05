@@ -57,8 +57,13 @@ public final class FoliaMetrics extends JavaPlugin implements Listener, CommandE
         }
         String response;
         if (collector == null) response = "Metrics collector is not ready.";
-        else if (args[0].equalsIgnoreCase("reload")) response = collector.reload();
-        else if (args[0].equalsIgnoreCase("status")) response = collector.status();
+        else if (args[0].equalsIgnoreCase("reload")) {
+            response = collector.reload();
+            if (response.startsWith("Reloaded:") && collector.isEnabled()) {
+                tracker.reset(collector.intervalSeconds());
+                snapshot();
+            }
+        } else if (args[0].equalsIgnoreCase("status")) response = collector.status();
         else response = "Usage: /aserith <reload|status>";
         for (String line : response.split("\n")) sender.sendMessage(line);
         return true;

@@ -199,6 +199,22 @@ with tempfile.TemporaryDirectory(dir=build) as scratch:
                     status = client.stdout.readline().strip()
                     assert "destinations 3" in status
                     assert all(token not in status for token in (BAD_TOKEN, TEST_TOKEN, SECOND_TEST_TOKEN))
+
+                    # Removing an earlier key preserves status history for shifted keys.
+                    managed_config.write_text(
+                        f'enabled = true\ninterval_seconds = 10\nheartbeat = true\n'
+                        f'api_keys = ["{TEST_TOKEN}", "{SECOND_TEST_TOKEN}"]\n'
+                        f'base_url = "http://127.0.0.1:{server.server_port}"\n',
+                        encoding="utf-8",
+                    )
+                    client.stdin.write("reload\n")
+                    client.stdin.flush()
+                    assert "Reloaded: enabled, interval 10s, 2 destination(s)." in client.stdout.readline()
+                    client.stdin.write("status\n")
+                    client.stdin.flush()
+                    status = client.stdout.readline().strip()
+                    assert "destinations 2" in status
+                    assert status.count("HTTP 204") == 2
                 finally:
                     client.stdin.write("exit\n")
                     client.stdin.flush()
