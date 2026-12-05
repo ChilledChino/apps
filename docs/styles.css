@@ -494,9 +494,8 @@ input {
   padding: 26px 22px 22px;
   background:
     radial-gradient(85% 60% at 15% 0%, hsl(var(--c-accent) / .08), transparent 72%),
-    hsl(var(--c-line) / .055);
-  backdrop-filter: blur(18px) saturate(1.35);
-  box-shadow: inset 0 1px 0 hsl(var(--c-line) / .11), 0 18px 42px rgb(0 0 0 / .28);
+    hsl(var(--c-line) / .065);
+  box-shadow: inset 0 1px 0 hsl(var(--c-line) / .11), 0 10px 24px rgb(0 0 0 / .24);
   color: hsl(var(--c-text));
   cursor: pointer;
   transition: background-color .22s, box-shadow .22s, transform .18s;
@@ -627,9 +626,8 @@ input {
   gap: 18px;
   padding: 18px;
   border-radius: 20px;
-  background: hsl(var(--c-line) / .055);
-  backdrop-filter: blur(18px) saturate(1.35);
-  box-shadow: inset 0 1px 0 hsl(var(--c-line) / .1), 0 16px 38px rgb(0 0 0 / .24);
+  background: hsl(var(--c-line) / .065);
+  box-shadow: inset 0 1px 0 hsl(var(--c-line) / .1), 0 10px 24px rgb(0 0 0 / .22);
 }
 
 .filter-block {
@@ -746,9 +744,10 @@ input {
 .release-card {
   border-radius: 20px;
   padding: 18px 20px;
-  background: hsl(var(--c-line) / .055);
-  backdrop-filter: blur(18px) saturate(1.35);
-  box-shadow: inset 0 1px 0 hsl(var(--c-line) / .1), 0 16px 38px rgb(0 0 0 / .24);
+  background: hsl(var(--c-line) / .065);
+  box-shadow: inset 0 1px 0 hsl(var(--c-line) / .1), 0 10px 24px rgb(0 0 0 / .22);
+  content-visibility: auto;
+  contain-intrinsic-size: 1px 260px;
 }
 
 .release-head {

@@ -378,6 +378,8 @@
       icon.className = 'loader-icon';
       icon.src = item.icon;
       icon.alt = '';
+      icon.loading = 'lazy';
+      icon.decoding = 'async';
       loaderCell.appendChild(icon);
     }
     const loaderInfo = el('div');
@@ -462,9 +464,12 @@
     searchInput.type = 'search';
     searchInput.placeholder = 'Filter loader, version, jar...';
     searchInput.value = filters.query;
+    let releaseLimit = 3;
+    let searchTimer = null;
     searchInput.addEventListener('input', (e) => {
       filters.query = e.target.value.trim().toLowerCase();
-      renderResultsOnly();
+      if (searchTimer) clearTimeout(searchTimer);
+      searchTimer = setTimeout(renderResultsOnly, 120);
     });
     searchBlock.appendChild(searchInput);
     sidebar.appendChild(searchBlock);
@@ -622,7 +627,7 @@
 
       let totalVisible = 0;
       let totalArtifacts = 0;
-      const cards = [];
+      const matchedReleases = [];
 
       for (const rel of targetReleases) {
         const allItems = rel.artifacts || [];
@@ -630,7 +635,34 @@
         const matched = allItems.filter((item) => matchesArtifact(item, rel.version));
         if (!matched.length) continue;
         totalVisible += matched.length;
+        matchedReleases.push({ rel, matched });
+      }
 
+      const showAll = filters.version !== 'all' || Boolean(filters.query);
+      const visibleReleases = showAll ? matchedReleases : matchedReleases.slice(0, releaseLimit);
+
+      const bar = el('div', 'results-bar');
+      bar.appendChild(
+        el(
+          'span',
+          '',
+          'Showing ' +
+            totalVisible +
+            ' of ' +
+            totalArtifacts +
+            ' artifacts across ' +
+            matchedReleases.length +
+            (matchedReleases.length === 1 ? ' release' : ' releases')
+        )
+      );
+      resultsPane.appendChild(bar);
+
+      if (!matchedReleases.length) {
+        resultsPane.appendChild(el('div', 'empty-state', 'No artifacts match the active filters.'));
+        return;
+      }
+
+      for (const { rel, matched } of visibleReleases) {
         const card = el('section', 'release-card');
         const rHead = el('div', 'release-head');
         const tGroup = el('div', 'release-title-group');
@@ -653,30 +685,19 @@
         const rows = el('div', 'artifact-rows');
         for (const item of matched) rows.appendChild(renderArtifactRow(item, false));
         card.appendChild(rows);
-        cards.push(card);
+        resultsPane.appendChild(card);
       }
 
-      const bar = el('div', 'results-bar');
-      bar.appendChild(
-        el(
-          'span',
-          '',
-          'Showing ' +
-            totalVisible +
-            ' of ' +
-            totalArtifacts +
-            ' artifacts across ' +
-            cards.length +
-            (cards.length === 1 ? ' release' : ' releases')
-        )
-      );
-      resultsPane.appendChild(bar);
-
-      if (!cards.length) {
-        resultsPane.appendChild(el('div', 'empty-state', 'No artifacts match the active filters.'));
-        return;
+      if (!showAll && matchedReleases.length > visibleReleases.length) {
+        const remaining = matchedReleases.length - visibleReleases.length;
+        const moreBtn = el('button', 'ch-btn sm', 'Show older releases (' + remaining + ' more)');
+        moreBtn.type = 'button';
+        moreBtn.addEventListener('click', () => {
+          releaseLimit += 5;
+          renderResultsOnly();
+        });
+        resultsPane.appendChild(moreBtn);
       }
-      for (const c of cards) resultsPane.appendChild(c);
     }
 
     function renderAppView() {
