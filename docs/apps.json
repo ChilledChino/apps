@@ -1,6 +1,6 @@
 {
   "repository": "ChilledChino/apps",
-  "updatedAt": "2026-12-05T10:43:29Z",
+  "updatedAt": "2026-12-05T14:46:02Z",
   "sections": [
     {
       "id": "metrics",
@@ -50,7 +50,7 @@
       "name": "Minecraft Metrics",
       "summary": "Server-side and proxy metrics collector for Bukkit, Folia, Fabric, Forge, NeoForge, Sponge, Velocity, BungeeCord, and Vanilla.",
       "tagPrefix": "metrics-minecraft/v",
-      "latest": "0.2.0",
+      "latest": "0.3.0",
       "platforms": [
         {
           "loaderKey": "bukkit",
@@ -195,6 +195,188 @@
         }
       ],
       "releases": [
+        {
+          "version": "0.3.0",
+          "tag": "metrics-minecraft/v0.3.0",
+          "publishedAt": "2026-12-05T14:46:01Z",
+          "releaseUrl": "https://github.com/ChilledChino/apps/releases/tag/metrics-minecraft/v0.3.0",
+          "artifacts": [
+            {
+              "name": "aserith-minecraft-metrics-bukkit-0.3.0.jar",
+              "size": 37010,
+              "url": "https://github.com/ChilledChino/apps/releases/download/metrics-minecraft/v0.3.0/aserith-minecraft-metrics-bukkit-0.3.0.jar",
+              "loaderKey": "bukkit",
+              "loader": "Bukkit / Spigot / Paper",
+              "icon": "icons/loaders/bukkit.svg",
+              "kind": "plugins",
+              "java": "Java 8+",
+              "mcLabel": "1.8.8 - 1.21+",
+              "mcFamilies": [
+                "1.8 - 1.19",
+                "1.20.x",
+                "1.21.x"
+              ],
+              "target": "Spigot API 1.8.8 baseline"
+            },
+            {
+              "name": "aserith-minecraft-metrics-folia-0.3.0.jar",
+              "size": 33627,
+              "url": "https://github.com/ChilledChino/apps/releases/download/metrics-minecraft/v0.3.0/aserith-minecraft-metrics-folia-0.3.0.jar",
+              "loaderKey": "folia",
+              "loader": "Folia",
+              "icon": "icons/loaders/folia.svg",
+              "kind": "plugins",
+              "java": "Java 17+",
+              "mcLabel": "1.20.1+",
+              "mcFamilies": [
+                "1.20.x",
+                "1.21.x"
+              ],
+              "target": "Paper API 1.20.1"
+            },
+            {
+              "name": "aserith-minecraft-metrics-sponge-0.3.0.jar",
+              "size": 36738,
+              "url": "https://github.com/ChilledChino/apps/releases/download/metrics-minecraft/v0.3.0/aserith-minecraft-metrics-sponge-0.3.0.jar",
+              "loaderKey": "sponge",
+              "loader": "Sponge",
+              "icon": "icons/loaders/sponge.svg",
+              "kind": "plugins",
+              "java": "Java 21+",
+              "mcLabel": "API 12 - 18",
+              "mcFamilies": [
+                "1.20.x",
+                "1.21.x"
+              ],
+              "target": "SpongeAPI 12 - 18"
+            },
+            {
+              "name": "aserith-minecraft-metrics-fabric-0.3.0.jar",
+              "size": 38488,
+              "url": "https://github.com/ChilledChino/apps/releases/download/metrics-minecraft/v0.3.0/aserith-minecraft-metrics-fabric-0.3.0.jar",
+              "loaderKey": "fabric",
+              "loader": "Fabric & Quilt",
+              "icon": "icons/loaders/fabric.svg",
+              "kind": "mods",
+              "java": "Java 17+",
+              "mcLabel": "1.20 - 1.21.11",
+              "mcFamilies": [
+                "1.20.x",
+                "1.21.x"
+              ],
+              "target": "Fabric Loader >=0.15.0"
+            },
+            {
+              "name": "aserith-minecraft-metrics-fabric-26-0.3.0.jar",
+              "size": 38192,
+              "url": "https://github.com/ChilledChino/apps/releases/download/metrics-minecraft/v0.3.0/aserith-minecraft-metrics-fabric-26-0.3.0.jar",
+              "loaderKey": "fabric-26",
+              "loader": "Fabric 26.x",
+              "icon": "icons/loaders/fabric.svg",
+              "kind": "mods",
+              "java": "Java 25+",
+              "mcLabel": "26.1+",
+              "mcFamilies": [
+                "26.x"
+              ],
+              "target": "Fabric Loader >=0.19.5"
+            },
+            {
+              "name": "aserith-minecraft-metrics-forge-0.3.0.jar",
+              "size": 36000,
+              "url": "https://github.com/ChilledChino/apps/releases/download/metrics-minecraft/v0.3.0/aserith-minecraft-metrics-forge-0.3.0.jar",
+              "loaderKey": "forge",
+              "loader": "Forge",
+              "icon": "icons/loaders/forge.svg",
+              "kind": "mods",
+              "java": "Java 17+",
+              "mcLabel": "1.20.1",
+              "mcFamilies": [
+                "1.20.x"
+              ],
+              "target": "Forge 47.2.0"
+            },
+            {
+              "name": "aserith-minecraft-metrics-neoforge-0.3.0.jar",
+              "size": 35715,
+              "url": "https://github.com/ChilledChino/apps/releases/download/metrics-minecraft/v0.3.0/aserith-minecraft-metrics-neoforge-0.3.0.jar",
+              "loaderKey": "neoforge",
+              "loader": "NeoForge",
+              "icon": "icons/loaders/neoforge.svg",
+              "kind": "mods",
+              "java": "Java 21+",
+              "mcLabel": "1.21.1",
+              "mcFamilies": [
+                "1.21.x"
+              ],
+              "target": "NeoForge 21.1.172"
+            },
+            {
+              "name": "aserith-minecraft-metrics-neoforge-26-0.3.0.jar",
+              "size": 36918,
+              "url": "https://github.com/ChilledChino/apps/releases/download/metrics-minecraft/v0.3.0/aserith-minecraft-metrics-neoforge-26-0.3.0.jar",
+              "loaderKey": "neoforge-26",
+              "loader": "NeoForge 26.x",
+              "icon": "icons/loaders/neoforge.svg",
+              "kind": "mods",
+              "java": "Java 25+",
+              "mcLabel": "26.1+",
+              "mcFamilies": [
+                "26.x"
+              ],
+              "target": "NeoForge 26.3+"
+            },
+            {
+              "name": "aserith-minecraft-metrics-velocity-0.3.0.jar",
+              "size": 35134,
+              "url": "https://github.com/ChilledChino/apps/releases/download/metrics-minecraft/v0.3.0/aserith-minecraft-metrics-velocity-0.3.0.jar",
+              "loaderKey": "velocity",
+              "loader": "Velocity",
+              "icon": "icons/loaders/velocity.svg",
+              "kind": "proxies",
+              "java": "Java 17+",
+              "mcLabel": "Proxy 3.3+",
+              "mcFamilies": [
+                "Proxy"
+              ],
+              "target": "Velocity API 3.3"
+            },
+            {
+              "name": "aserith-minecraft-metrics-bungee-0.3.0.jar",
+              "size": 33947,
+              "url": "https://github.com/ChilledChino/apps/releases/download/metrics-minecraft/v0.3.0/aserith-minecraft-metrics-bungee-0.3.0.jar",
+              "loaderKey": "bungee",
+              "loader": "BungeeCord",
+              "icon": "icons/loaders/bungee.svg",
+              "kind": "proxies",
+              "java": "Java 8+",
+              "mcLabel": "Proxy 1.20+",
+              "mcFamilies": [
+                "Proxy"
+              ],
+              "target": "BungeeCord API 1.20"
+            },
+            {
+              "name": "aserith-minecraft-metrics-vanilla-0.3.0.jar",
+              "size": 32792,
+              "url": "https://github.com/ChilledChino/apps/releases/download/metrics-minecraft/v0.3.0/aserith-minecraft-metrics-vanilla-0.3.0.jar",
+              "loaderKey": "vanilla",
+              "loader": "Vanilla Sidecar",
+              "icon": "icons/loaders/vanilla.svg",
+              "kind": "sidecar",
+              "java": "Java 8+",
+              "mcLabel": "Any Vanilla",
+              "mcFamilies": [
+                "Standalone",
+                "1.8 - 1.19",
+                "1.20.x",
+                "1.21.x",
+                "26.x"
+              ],
+              "target": "Standalone status sidecar"
+            }
+          ]
+        },
         {
           "version": "0.2.0",
           "tag": "metrics-minecraft/v0.2.0",
