@@ -238,9 +238,8 @@ input {
   gap: 10px;
   padding: 9px 10px;
   border-radius: 14px;
-  background: hsl(var(--c-line) / .055);
+  background: hsl(var(--c-line) / .065);
   box-shadow: inset 0 1px 0 hsl(var(--c-line) / .08);
-  backdrop-filter: blur(12px);
 }
 
 .dock-meta {
@@ -280,7 +279,7 @@ input {
   box-shadow: inset 0 1px 0 hsl(var(--c-line) / .08);
   background:
     radial-gradient(ellipse 70% 45% at 78% 0%, hsl(var(--c-accent) / .1), transparent 72%),
-    linear-gradient(160deg, hsl(var(--c-main-a) / .93), hsl(var(--c-main-b) / .95) 60%, hsl(var(--c-bg) / .95));
+    linear-gradient(160deg, hsl(var(--c-main-a)), hsl(var(--c-main-b)) 60%, hsl(var(--c-bg)));
 }
 
 .ch-main::before,
@@ -291,6 +290,7 @@ input {
   z-index: 0;
   pointer-events: none;
   border-radius: inherit;
+  transform: translateZ(0);
 }
 
 .ch-main::before {
@@ -378,6 +378,8 @@ input {
   min-height: 0;
   overflow-y: auto;
   padding: 10px 28px 44px;
+  contain: layout style;
+  transform: translateZ(0);
 }
 
 .v2-content-inner {
@@ -746,8 +748,6 @@ input {
   padding: 18px 20px;
   background: hsl(var(--c-line) / .065);
   box-shadow: inset 0 1px 0 hsl(var(--c-line) / .1), 0 10px 24px rgb(0 0 0 / .22);
-  content-visibility: auto;
-  contain-intrinsic-size: 1px 260px;
 }
 
 .release-head {
