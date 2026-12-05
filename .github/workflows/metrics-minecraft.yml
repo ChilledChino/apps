@@ -17,12 +17,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-release:
+  prepare:
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-latest' }}
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      should_release: ${{ steps.version.outputs.should_release }}
     defaults:
       run:
         working-directory: metrics/minecraft
-
     steps:
       - uses: actions/checkout@v4
 
@@ -48,56 +51,83 @@ jobs:
             echo "Version ${VERSION} is not published yet; will publish ${TAG} after build."
           fi
 
-      - name: Set up JDK 21 (root Gradle build)
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
+  smoke:
+    needs: prepare
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-latest' }}
+    defaults:
+      run:
+        working-directory: metrics/minecraft
+    steps:
+      - uses: actions/checkout@v4
 
-      - name: Set up Gradle cache
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Make Gradle wrappers executable
-        run: chmod +x gradlew fabric26/gradlew neoforge26/gradlew
-
-      - name: Build root modules
-        run: ./gradlew assemble --no-daemon
-
-      - name: Set up JDK 25 (26.x modules and smoke test)
+      - name: Set up JDK 25
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "25"
 
-      - name: Build Fabric 26.x
-        working-directory: metrics/minecraft/fabric26
-        run: ./gradlew assemble --no-daemon
-
-      - name: Build NeoForge 26.x
-        working-directory: metrics/minecraft/neoforge26
-        run: ./gradlew assemble --no-daemon
-
       - name: Run smoke check
         run: python3 tools/smoke.py
 
-      - name: Collect release jars
-        id: collect
+  build:
+    needs: prepare
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-latest' }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - name: fast
+            java: "21"
+            workdir: metrics/minecraft
+            tasks: ":bukkit:assemble :bungee:assemble :fabric:assemble :folia:assemble :sponge:assemble :vanilla:assemble :velocity:assemble"
+            artifacts: "bukkit:bukkit bungee:bungee fabric:fabric folia:folia sponge:sponge vanilla:vanilla velocity:velocity"
+          - name: forge
+            java: "21"
+            workdir: metrics/minecraft
+            tasks: ":forge:assemble"
+            artifacts: "forge:forge"
+          - name: neoforge
+            java: "21"
+            workdir: metrics/minecraft
+            tasks: ":neoforge:assemble"
+            artifacts: "neoforge:neoforge"
+          - name: fabric26
+            java: "25"
+            workdir: metrics/minecraft/fabric26
+            tasks: "assemble"
+            artifacts: "fabric26:fabric-26"
+          - name: neoforge26
+            java: "25"
+            workdir: metrics/minecraft/neoforge26
+            tasks: "assemble"
+            artifacts: "neoforge26:neoforge-26"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK ${{ matrix.java }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build ${{ matrix.name }}
+        working-directory: ${{ matrix.workdir }}
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
+          chmod +x gradlew
+          ./gradlew ${{ matrix.tasks }} --no-daemon
+
+      - name: Collect release jars
+        working-directory: metrics/minecraft
+        run: |
+          VERSION="${{ needs.prepare.outputs.version }}"
           rm -rf dist && mkdir -p dist
-
-          for mod in bukkit bungee fabric folia forge neoforge sponge vanilla velocity; do
-            jar="${mod}/build/libs/aserith-minecraft-metrics-${mod}-${VERSION}.jar"
-            if [ ! -f "$jar" ]; then
-              echo "::error::Expected jar missing: $jar"
-              exit 1
-            fi
-            cp "$jar" dist/
-          done
-
-          for mod26 in fabric26:fabric-26 neoforge26:neoforge-26; do
-            dir="${mod26%%:*}"
-            label="${mod26##*:}"
+          for entry in ${{ matrix.artifacts }}; do
+            dir="${entry%%:*}"
+            label="${entry##*:}"
             jar="${dir}/build/libs/aserith-minecraft-metrics-${label}-${VERSION}.jar"
             if [ ! -f "$jar" ]; then
               echo "::error::Expected jar missing: $jar"
@@ -105,25 +135,46 @@ jobs:
             fi
             cp "$jar" dist/
           done
-
           ls -lh dist/
 
+      - name: Upload jars (${{ matrix.name }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: jars-${{ matrix.name }}
+          path: metrics/minecraft/dist/*.jar
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    needs: [prepare, smoke, build]
+    if: needs.prepare.outputs.should_release == 'true'
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download release jars
+        uses: actions/download-artifact@v4
+        with:
+          pattern: jars-*
+          path: dist
+          merge-multiple: true
+
+      - name: Verify release jars
+        run: ls -lh dist/
+
       - name: Publish GitHub release
-        if: steps.version.outputs.should_release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ steps.version.outputs.tag }}" dist/*.jar \
-            --title "Minecraft Metrics v${{ steps.version.outputs.version }}" \
+          gh release create "${{ needs.prepare.outputs.tag }}" dist/*.jar \
+            --title "Minecraft Metrics v${{ needs.prepare.outputs.version }}" \
             --generate-notes
 
       - name: Update docs catalog
-        if: steps.version.outputs.should_release == 'true'
-        working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "${{ steps.version.outputs.tag }}" --json url,publishedAt,assets > /tmp/gh-release.json
+          gh release view "${{ needs.prepare.outputs.tag }}" --json url,publishedAt,assets > /tmp/gh-release.json
           python3 .github/scripts/update-catalog.py \
             --catalog docs/apps.json \
             --repo "${{ github.repository }}" \
@@ -133,8 +184,8 @@ jobs:
             --name "Minecraft Metrics" \
             --summary "Server-side and proxy metrics collector for Bukkit, Folia, Fabric, Forge, NeoForge, Sponge, Velocity, BungeeCord, and Vanilla." \
             --tag-prefix "metrics-minecraft/v" \
-            --version "${{ steps.version.outputs.version }}" \
-            --tag "${{ steps.version.outputs.tag }}" \
+            --version "${{ needs.prepare.outputs.version }}" \
+            --tag "${{ needs.prepare.outputs.tag }}" \
             --gh-release-json /tmp/gh-release.json \
             --metadata metrics/minecraft/release-meta.json
 
@@ -142,7 +193,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/apps.json
           if ! git diff --cached --quiet; then
-            git commit -m "chore(docs): publish metrics/minecraft v${{ steps.version.outputs.version }}"
+            git commit -m "chore(docs): publish metrics/minecraft v${{ needs.prepare.outputs.version }}"
             git pull --rebase origin master
             git push origin master
           fi
